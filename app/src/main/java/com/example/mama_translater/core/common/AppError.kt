@@ -1,21 +1,37 @@
 package com.example.mama_translater.core.common
 
-sealed class AppError {
-    object NetworkUnavailable : AppError()
-    object SpeechRecognitionUnavailable : AppError()
-    object TranslationUnavailable : AppError()
-    object OfflineModelUnavailable : AppError()
-    object PermissionDenied : AppError()
-    data class Unknown(val message: String? = null) : AppError()
+/**
+ * Represents app-level errors with user-friendly messages.
+ * @property technicalCause The underlying exception for debugging purposes.
+ */
+sealed class AppError(val technicalCause: Throwable? = null) {
+    data object NetworkUnavailable : AppError()
+    data object SpeechRecognitionUnavailable : AppError()
+    data object TranslationUnavailable : AppError()
+    data object OfflineModelUnavailable : AppError()
+    data object PermissionDenied : AppError()
+    
+    /**
+     * Represents an unexpected error.
+     * @property userMessage A localized Chinese message for the user.
+     * @property cause The underlying exception.
+     */
+    data class Unknown(
+        val userMessage: String? = null,
+        val cause: Throwable? = null
+    ) : AppError(cause)
 
+    /**
+     * Converts the error to a user-friendly Chinese message.
+     */
     fun toUserMessage(): String {
         return when (this) {
-            NetworkUnavailable -> "网络不可用，请检查网络连接。"
-            SpeechRecognitionUnavailable -> "语音识别不可用。"
-            TranslationUnavailable -> "翻译服务当前不可用。"
-            OfflineModelUnavailable -> "离线模型尚未下载或不可用。"
-            PermissionDenied -> "缺少必要权限。"
-            is Unknown -> message ?: "发生未知错误。"
+            NetworkUnavailable -> "网络不可用，请检查您的网络连接。"
+            SpeechRecognitionUnavailable -> "语音识别功能目前不可用，请稍后再试。"
+            TranslationUnavailable -> "翻译服务暂时无法访问，请检查网络或稍后再试。"
+            OfflineModelUnavailable -> "离线翻译模型尚未准备就绪。"
+            PermissionDenied -> "应用缺少必要的权限（如麦克风），请在设置中开启。"
+            is Unknown -> userMessage ?: "发生了一些意想不到的问题，我们的技术人员正在努力修复。"
         }
     }
 }

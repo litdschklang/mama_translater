@@ -9,7 +9,6 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.mama_translater.core.model.TranslationDirection
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -27,7 +27,7 @@ fun ConversationScreen(
     viewModel: ConversationViewModel,
     onNavigateBack: () -> Unit
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -120,12 +120,13 @@ fun ConversationScreen(
 
             Spacer(modifier = Modifier.height(32.dp))
 
-            // Microphone button
+            // Microphone button area
             Text(
-                text = "语音对话功能将在后续版本中实现",
+                text = "语音对话功能目前暂未实现，敬请期待",
                 color = MaterialTheme.colorScheme.error,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(bottom = 16.dp)
+                modifier = Modifier.padding(bottom = 16.dp),
+                fontWeight = FontWeight.Medium
             )
 
             Box(
@@ -142,11 +143,12 @@ fun ConversationScreen(
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary
-                    )
+                    ),
+                    enabled = false // 明确禁用，防止误导
                 ) {
                     Icon(
                         Icons.Default.Mic,
-                        contentDescription = "录音",
+                        contentDescription = "录音（暂不可用）",
                         modifier = Modifier.size(48.dp)
                     )
                 }

@@ -5,13 +5,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.mama_translater.core.model.TranslationMode
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -20,7 +20,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     onNavigateBack: () -> Unit
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -51,14 +51,23 @@ fun SettingsScreen(
                     Switch(
                         checked = uiState.translationMode == TranslationMode.ONLINE,
                         onCheckedChange = { 
-                            viewModel.setTranslationMode(if (it) TranslationMode.ONLINE else TranslationMode.OFFLINE) 
-                        }
+                            // Only allow switching to ONLINE as OFFLINE is not implemented
+                            if (it) {
+                                viewModel.setTranslationMode(TranslationMode.ONLINE)
+                            }
+                        },
+                        enabled = uiState.translationMode == TranslationMode.OFFLINE // Only enable if somehow stuck in offline
                     )
                 }
                 Text(
-                    text = if (uiState.translationMode == TranslationMode.ONLINE) "当前使用网络翻译，速度快，质量高。" else "当前使用离线翻译，无需联网。",
+                    text = "在线模式：目前仅支持在线模式，翻译速度快，质量高。",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.secondary
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "离线模式：暂未开放，敬请期待。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
                 )
             }
 
@@ -92,7 +101,7 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = false
                 ) {
-                    Text("下载离线语言包 (敬请期待)", fontSize = 18.sp)
+                    Text("下载离线语言包 (暂未开放)", fontSize = 18.sp)
                 }
             }
         }

@@ -51,7 +51,12 @@ fun MamaTranslateNavGraph(
             arguments = listOf(navArgument("direction") { type = NavType.StringType })
         ) { backStackEntry ->
             val directionName = backStackEntry.arguments?.getString("direction")
-            val direction = TranslationDirection.valueOf(directionName ?: TranslationDirection.CHINESE_TO_GERMAN.name)
+            val direction = try {
+                if (directionName != null) TranslationDirection.valueOf(directionName)
+                else TranslationDirection.CHINESE_TO_GERMAN
+            } catch (e: IllegalArgumentException) {
+                TranslationDirection.CHINESE_TO_GERMAN
+            }
             
             val conversationViewModel: ConversationViewModel = viewModel(
                 factory = ConversationViewModel.provideFactory(direction, container.conversationUseCase)

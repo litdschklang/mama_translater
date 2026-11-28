@@ -34,7 +34,10 @@ class HomeViewModel(
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return HomeViewModel(settingsRepository) as T
+                    if (modelClass.isAssignableFrom(HomeViewModel::class.java)) {
+                        return HomeViewModel(settingsRepository) as T
+                    }
+                    throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
                 }
             }
     }

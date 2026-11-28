@@ -5,7 +5,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -14,16 +13,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.mama_translater.core.model.TranslationDirection
 import com.example.mama_translater.core.model.TranslationMode
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
     onNavigateToConversation: (TranslationDirection) -> Unit,
     onNavigateToSettings: () -> Unit
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -61,7 +62,7 @@ fun HomeScreen(
             )
 
             TranslationButton(
-                text = "Deutsch → 中文",
+                text = "德语 → 中文",
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 onClick = { onNavigateToConversation(TranslationDirection.GERMAN_TO_CHINESE) }
             )
@@ -104,7 +105,11 @@ fun ModeSelector(
     onModeSelected: (TranslationMode) -> Unit
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("当前模式：${if (currentMode == TranslationMode.ONLINE) "在线模式" else "离线模式"}", fontSize = 18.sp)
+        Text(
+            text = "当前模式：${if (currentMode == TranslationMode.ONLINE) "在线模式" else "离线模式 (暂不可用)"}", 
+            fontSize = 18.sp,
+            color = if (currentMode == TranslationMode.OFFLINE) MaterialTheme.colorScheme.error else Color.Unspecified
+        )
         Spacer(modifier = Modifier.height(8.dp))
         SingleChoiceSegmentedButtonRow {
             SegmentedButton(
@@ -116,7 +121,8 @@ fun ModeSelector(
             }
             SegmentedButton(
                 selected = currentMode == TranslationMode.OFFLINE,
-                onClick = { onModeSelected(TranslationMode.OFFLINE) },
+                onClick = { /* 离线模式暂未实现，点击无效或弹出提示 */ },
+                enabled = false, // 明确禁用离线模式选择
                 shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
             ) {
                 Text("离线")

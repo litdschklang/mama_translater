@@ -2,7 +2,6 @@ package com.example.mama_translater.feature.conversation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewModelScope
 import com.example.mama_translater.core.model.TranslationDirection
 import com.example.mama_translater.domain.conversation.ConversationUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,7 +32,10 @@ class ConversationViewModel(
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return ConversationViewModel(direction, conversationUseCase) as T
+                if (modelClass.isAssignableFrom(ConversationViewModel::class.java)) {
+                    return ConversationViewModel(direction, conversationUseCase) as T
+                }
+                throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
             }
         }
     }

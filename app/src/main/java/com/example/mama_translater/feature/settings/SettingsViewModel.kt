@@ -54,7 +54,10 @@ class SettingsViewModel(
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return SettingsViewModel(settingsRepository) as T
+                    if (modelClass.isAssignableFrom(SettingsViewModel::class.java)) {
+                        return SettingsViewModel(settingsRepository) as T
+                    }
+                    throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
                 }
             }
     }
