@@ -1,12 +1,10 @@
 package com.example.mama_translater.domain.speech
 
-import com.example.mama_translater.core.common.AppResult
 import com.example.mama_translater.core.model.Language
-import com.example.mama_translater.core.model.SpeechRecognitionResult
 import kotlinx.coroutines.flow.Flow
 
 class ListenToSpeechUseCase(private val engine: SpeechRecognitionEngine) {
-    operator fun invoke(language: Language): Flow<AppResult<SpeechRecognitionResult>> {
+    operator fun invoke(language: Language): Flow<SpeechRecognitionEvent> {
         return engine.startListening(language)
     }
 
@@ -14,7 +12,7 @@ class ListenToSpeechUseCase(private val engine: SpeechRecognitionEngine) {
 }
 
 class SpeakTextUseCase(private val engine: SpeechSynthesisEngine) {
-    operator fun invoke(text: String, language: Language) {
+    suspend operator fun invoke(text: String, language: Language) {
         engine.speak(text, language)
     }
 

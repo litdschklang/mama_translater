@@ -12,10 +12,6 @@ import java.io.IOException
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
-/**
- * Robust repository for managing app settings using DataStore Preferences.
- * Ensures that invalid stored values or errors result in safe defaults.
- */
 class SettingsRepository(private val context: Context) {
 
     private object Keys {
@@ -31,9 +27,6 @@ class SettingsRepository(private val context: Context) {
         val DEFAULT_MODE = TranslationMode.ONLINE
     }
 
-    /**
-     * Safely reads the translation mode. Invalid or unknown values fall back to [DEFAULT_MODE].
-     */
     val translationMode: Flow<TranslationMode> = context.dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
@@ -51,9 +44,6 @@ class SettingsRepository(private val context: Context) {
             }
         }
 
-    /**
-     * Reads auto-play setting, defaults to true.
-     */
     val autoPlay: Flow<Boolean> = context.dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
@@ -62,40 +52,31 @@ class SettingsRepository(private val context: Context) {
             preferences[Keys.AUTO_PLAY] ?: true
         }
 
-    /**
-     * Reads speech speed and ensures it stays within [MIN_SPEED, MAX_SPEED].
-     */
     val speechSpeed: Flow<Float> = context.dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
         .map { preferences ->
             val speed = preferences[Keys.SPEECH_SPEED] ?: DEFAULT_SPEED
-            clamp(speed)
+            if (speed < MIN_SPEED) MIN_SPEED else if (speed > MAX_SPEED) MAX_SPEED else speed
         }
 
     suspend fun setTranslationMode(mode: TranslationMode) {
-        context.dataStore.edit { settings ->
-            settings[Keys.TRANSLATION_MODE] = mode.name
+        context.dataStore.edit { preferences ->
+            preferences[Keys.TRANSLATION_MODE] = mode.name
         }
     }
 
     suspend fun setAutoPlay(enabled: Boolean) {
-        context.dataStore.edit { settings ->
-            settings[Keys.AUTO_PLAY] = enabled
+        context.dataStore.edit { preferences ->
+            preferences[Keys.AUTO_PLAY] = enabled
         }
     }
 
     suspend fun setSpeechSpeed(speed: Float) {
-        val validatedSpeed = clamp(speed)
-        context.dataStore.edit { settings ->
-            settings[Keys.SPEECH_SPEED] = validatedSpeed
+        val validatedSpeed = if (speed < MIN_SPEED) MIN_SPEED else if (speed > MAX_SPEED) MAX_SPEED else speed
+        context.dataStore.edit { preferences ->
+            preferences[Keys.SPEECH_SPEED] = validatedSpeed
         }
-    }
-
-    private fun clamp(value: Float): Float {
-        return if (value < MIN_SPEED) MIN_SPEED 
-        else if (value > MAX_SPEED) MAX_SPEED 
-        else value
     }
 }

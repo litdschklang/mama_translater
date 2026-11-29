@@ -2,10 +2,10 @@ package com.example.mama_translater.app
 
 import android.content.Context
 import com.example.mama_translater.data.settings.SettingsRepository
-import com.example.mama_translater.data.speech.PlaceholderSpeechRecognitionEngine
-import com.example.mama_translater.data.speech.PlaceholderSpeechSynthesisEngine
+import com.example.mama_translater.data.speech.AndroidSpeechRecognitionEngine
+import com.example.mama_translater.data.speech.AndroidSpeechSynthesisEngine
+import com.example.mama_translater.data.translation.OnlineTranslationEngine
 import com.example.mama_translater.data.translation.PlaceholderOfflineTranslationEngine
-import com.example.mama_translater.data.translation.PlaceholderOnlineTranslationEngine
 import com.example.mama_translater.domain.conversation.ConversationUseCase
 import com.example.mama_translater.domain.speech.ListenToSpeechUseCase
 import com.example.mama_translater.domain.speech.SpeakTextUseCase
@@ -20,7 +20,7 @@ class AppContainer(private val context: Context) {
         SettingsRepository(context)
     }
 
-    private val onlineTranslationEngine = PlaceholderOnlineTranslationEngine()
+    private val onlineTranslationEngine = OnlineTranslationEngine()
     private val offlineTranslationEngine = PlaceholderOfflineTranslationEngine()
 
     val translateTextUseCase = TranslateTextUseCase(
@@ -28,8 +28,8 @@ class AppContainer(private val context: Context) {
         offlineEngine = offlineTranslationEngine
     )
 
-    private val speechRecognitionEngine = PlaceholderSpeechRecognitionEngine()
-    private val speechSynthesisEngine = PlaceholderSpeechSynthesisEngine()
+    private val speechRecognitionEngine = AndroidSpeechRecognitionEngine(context)
+    private val speechSynthesisEngine = AndroidSpeechSynthesisEngine(context)
 
     val listenToSpeechUseCase = ListenToSpeechUseCase(speechRecognitionEngine)
     val speakTextUseCase = SpeakTextUseCase(speechSynthesisEngine)
