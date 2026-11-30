@@ -56,22 +56,10 @@ class ConversationViewModel(
         }
     }
 
-    /**
-     * Primary stop action from the UI.
-     */
-    fun onStopButtonClick() {
-        val currentState = _uiState.value
-        if (currentState.state == ConversationState.LISTENING) {
-            stopListeningGracefully()
-        } else if (currentState.state != ConversationState.IDLE) {
-            onCancelClick()
-        }
-    }
-
     private fun stopListeningGracefully() {
         if (_uiState.value.state != ConversationState.LISTENING) return
         
-        _uiState.update { it.copy(state = ConversationState.STOPPING, status = "正在整理语音...") }
+        _uiState.update { it.copy(state = ConversationState.STOPPING) }
         listenToSpeechUseCase.stop()
     }
 
@@ -91,36 +79,27 @@ class ConversationViewModel(
                     it.copy(
                         state = ConversationState.LISTENING,
                         listeningLanguage = sourceLang,
-                        status = "正在听...",
+                        currentSourceLanguage = sourceLang,
+                        currentRecognizedText = "",
                         errorMessage = null
                     )
                 }
 
                 listenToSpeechUseCase(sourceLang).collect { event ->
-                    // Coordination: Ignore events if the job was cancelled or replaced
                     if (!currentCoroutineContext().isActive) return@collect
 
                     when (event) {
                         is SpeechRecognitionEvent.EndOfSpeech -> {
                             _uiState.update { 
-                                it.copy(
-                                    state = ConversationState.RECOGNIZING,
-                                    status = "正在识别..."
-                                )
+                                it.copy(state = ConversationState.RECOGNIZING)
                             }
                         }
                         is SpeechRecognitionEvent.Success -> {
                             val recognizedText = event.result.recognizedText
                             _uiState.update { 
-                                // Stability Fix: Clear other side during processing to avoid mismatched pair display.
-                                // We are about to fetch a new translation, so we clear the old one.
-                                if (sourceLang == Language.CHINESE) {
-                                    it.copy(chineseText = recognizedText, germanText = "")
-                                } else {
-                                    it.copy(germanText = recognizedText, chineseText = "")
-                                }.copy(
-                                    status = "正在翻译...",
-                                    state = ConversationState.TRANSLATING
+                                it.copy(
+                                    state = ConversationState.TRANSLATING,
+                                    currentRecognizedText = recognizedText
                                 )
                             }
                             
@@ -149,32 +128,26 @@ class ConversationViewModel(
             isOffline = isOffline
         )
 
-        // Safety check: ensure we are still the active task and scope is alive
         if (!currentCoroutineContext().isActive || activeJob?.isActive != true) return
 
         when (translationResult) {
             is AppResult.Success -> {
                 val translatedText = translationResult.data.translatedText
-                val newGerman: String
-                val newChinese: String
-                if (targetLanguage == Language.GERMAN) {
-                    newGerman = translatedText
-                    newChinese = text
-                } else {
-                    newGerman = text
-                    newChinese = translatedText
-                }
+                
+                // Part 2: Add in-memory conversation history
+                val newTurn = ConversationTurn(
+                    id = System.nanoTime(),
+                    sourceLanguage = sourceLang,
+                    sourceText = text,
+                    translatedText = translatedText
+                )
 
                 _uiState.update { 
                     it.copy(
                         state = ConversationState.SPEAKING,
-                        status = "正在播放...",
-                        germanText = newGerman,
-                        chineseText = newChinese,
-                        lastSuccessfulGermanText = newGerman,
-                        lastSuccessfulChineseText = newChinese,
-                        lastTranslation = translatedText,
-                        lastTargetLanguage = targetLanguage
+                        history = it.history + newTurn,
+                        currentRecognizedText = "", // Clear pending text once turn is successful
+                        currentSourceLanguage = null
                     )
                 }
 
@@ -183,16 +156,13 @@ class ConversationViewModel(
                     try {
                         speakTextUseCase(translatedText, targetLanguage)
                     } catch (e: Exception) {
-                        // Fix 2: Rethrow CancellationException instead of swallowing it by the TTS error handler
                         if (e is CancellationException) throw e
-                        // Ordinary TTS failures are ignored to allow the turn to finish in UI
                     }
                 }
                 
                 _uiState.update { 
                     it.copy(
                         state = ConversationState.IDLE,
-                        status = "准备就绪",
                         listeningLanguage = null
                     )
                 }
@@ -204,18 +174,17 @@ class ConversationViewModel(
     }
 
     /**
-     * Aborts any current operation and reverts to the last successfully translated pair.
+     * Aborts any current operation. Keeps history.
      */
     fun onCancelClick() {
         stopAllOperations()
         _uiState.update { 
             it.copy(
                 state = ConversationState.IDLE,
-                status = "准备就绪",
                 listeningLanguage = null,
                 errorMessage = null,
-                germanText = it.lastSuccessfulGermanText,
-                chineseText = it.lastSuccessfulChineseText
+                currentRecognizedText = "",
+                currentSourceLanguage = null
             )
         }
     }
@@ -226,10 +195,9 @@ class ConversationViewModel(
         stopAllOperations()
         activeJob = viewModelScope.launch {
             try {
-                val previousStatus = _uiState.value.status
-                _uiState.update { it.copy(state = ConversationState.SPEAKING, status = "正在重播...") }
+                _uiState.update { it.copy(state = ConversationState.SPEAKING) }
                 speakTextUseCase(text, language)
-                _uiState.update { it.copy(state = ConversationState.IDLE, status = previousStatus) }
+                _uiState.update { it.copy(state = ConversationState.IDLE) }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 handleError("重播失败")
@@ -243,19 +211,14 @@ class ConversationViewModel(
         }
     }
 
-    fun clearErrorMessage() {
-        _uiState.update { it.copy(errorMessage = null) }
-    }
-
     private fun handleError(message: String) {
         _uiState.update { 
             it.copy(
                 state = ConversationState.ERROR,
-                status = "发生错误",
                 errorMessage = message,
                 listeningLanguage = null,
-                germanText = it.lastSuccessfulGermanText,
-                chineseText = it.lastSuccessfulChineseText
+                currentRecognizedText = "",
+                currentSourceLanguage = null
             )
         }
     }
