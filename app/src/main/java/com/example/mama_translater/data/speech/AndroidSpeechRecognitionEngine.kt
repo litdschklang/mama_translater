@@ -27,6 +27,7 @@ class AndroidSpeechRecognitionEngine(private val context: Context) : SpeechRecog
             return@callbackFlow
         }
 
+        // Initialize recognizer
         val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
         speechRecognizer = recognizer
 
@@ -50,6 +51,8 @@ class AndroidSpeechRecognitionEngine(private val context: Context) : SpeechRecog
                 val appError = when (error) {
                     SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> AppError.NetworkUnavailable
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> AppError.PermissionDenied
+                    SpeechRecognizer.ERROR_NO_MATCH -> AppError.Unknown("未识别到语音")
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> AppError.Unknown("未听到声音")
                     else -> AppError.Unknown("识别错误: $error")
                 }
                 trySend(SpeechRecognitionEvent.Error(AppResult.Error(appError)))
@@ -62,7 +65,7 @@ class AndroidSpeechRecognitionEngine(private val context: Context) : SpeechRecog
                 if (text.isNotEmpty()) {
                     trySend(SpeechRecognitionEvent.Success(SpeechRecognitionResult(text, language)))
                 } else {
-                    trySend(SpeechRecognitionEvent.Error(AppResult.Error(AppError.Unknown("未识别到语音"))))
+                    trySend(SpeechRecognitionEvent.Error(AppResult.Error(AppError.Unknown("未识别到内容"))))
                 }
                 close()
             }
@@ -75,12 +78,19 @@ class AndroidSpeechRecognitionEngine(private val context: Context) : SpeechRecog
         recognizer.startListening(intent)
 
         awaitClose {
+            recognizer.cancel()
             recognizer.destroy()
-            speechRecognizer = null
+            if (speechRecognizer == recognizer) {
+                speechRecognizer = null
+            }
         }
     }
 
     override fun stopListening() {
         speechRecognizer?.stopListening()
+    }
+
+    override fun cancelListening() {
+        speechRecognizer?.cancel()
     }
 }

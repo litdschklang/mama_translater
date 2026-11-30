@@ -32,18 +32,30 @@ class ConversationViewModel(
 
     private var activeJob: Job? = null
 
-    fun onChineseMicClick() {
-        startConversationFlow(Language.CHINESE, Language.GERMAN)
+    /**
+     * Handles microphone button clicks. Starts listening or gracefully stops.
+     */
+    fun onMicButtonClick(language: Language) {
+        val currentState = _uiState.value
+        if (currentState.state == ConversationState.IDLE || currentState.state == ConversationState.ERROR) {
+            val targetLang = if (language == Language.CHINESE) Language.GERMAN else Language.CHINESE
+            startConversationFlow(language, targetLang)
+        } else if (currentState.state == ConversationState.LISTENING && currentState.listeningLanguage == language) {
+            stopListeningGracefully()
+        }
     }
 
-    fun onGermanMicClick() {
-        startConversationFlow(Language.GERMAN, Language.CHINESE)
+    /**
+     * Requests the engine to stop capturing audio and process what has been heard.
+     */
+    private fun stopListeningGracefully() {
+        if (_uiState.value.state != ConversationState.LISTENING) return
+        
+        _uiState.update { it.copy(state = ConversationState.STOPPING, status = "正在整理语音...") }
+        listenToSpeechUseCase.stop()
     }
 
     private fun startConversationFlow(sourceLang: Language, targetLanguage: Language) {
-        // Prevent starting if already busy, but allow if in IDLE or ERROR state
-        if (_uiState.value.state != ConversationState.IDLE && _uiState.value.state != ConversationState.ERROR) return
-
         activeJob?.cancel()
         activeJob = viewModelScope.launch {
             try {
@@ -52,11 +64,7 @@ class ConversationViewModel(
                     it.copy(
                         state = ConversationState.LISTENING,
                         listeningLanguage = sourceLang,
-                        status = "正在听 ${sourceLang.displayName}...",
-                        sourceText = "",
-                        translatedText = "",
-                        sourceLanguage = sourceLang,
-                        targetLanguage = targetLanguage,
+                        status = "正在听...",
                         errorMessage = null
                     )
                 }
@@ -64,7 +72,6 @@ class ConversationViewModel(
                 listenToSpeechUseCase(sourceLang).collect { event ->
                     when (event) {
                         is SpeechRecognitionEvent.EndOfSpeech -> {
-                            // 2. Recognizing (Processing speech)
                             _uiState.update { 
                                 it.copy(
                                     state = ConversationState.RECOGNIZING,
@@ -75,8 +82,11 @@ class ConversationViewModel(
                         is SpeechRecognitionEvent.Success -> {
                             val recognizedText = event.result.recognizedText
                             _uiState.update { 
-                                it.copy(
-                                    sourceText = recognizedText,
+                                if (sourceLang == Language.CHINESE) {
+                                    it.copy(chineseText = recognizedText, germanText = "")
+                                } else {
+                                    it.copy(germanText = recognizedText, chineseText = "")
+                                }.copy(
                                     status = "正在翻译...",
                                     state = ConversationState.TRANSLATING
                                 )
@@ -90,10 +100,7 @@ class ConversationViewModel(
                     }
                 }
             } catch (e: Exception) {
-                if (e is CancellationException) {
-                    // Normal cancellation, do not handle as error
-                    throw e
-                }
+                if (e is CancellationException) throw e
                 handleError("发生意外错误: ${e.localizedMessage ?: "未知错误"}")
             }
         }
@@ -114,24 +121,31 @@ class ConversationViewModel(
             is AppResult.Success -> {
                 val translatedText = translationResult.data.translatedText
                 _uiState.update { 
-                    it.copy(
+                    if (targetLanguage == Language.GERMAN) {
+                        it.copy(germanText = translatedText)
+                    } else {
+                        it.copy(chineseText = translatedText)
+                    }.copy(
                         state = ConversationState.SPEAKING,
                         status = "正在播放...",
-                        translatedText = translatedText
+                        lastTranslation = translatedText,
+                        lastTargetLanguage = targetLanguage
                     )
                 }
 
-                // 4. Speaking
                 val autoPlay = settingsRepository.autoPlay.first()
                 if (autoPlay) {
-                    speakTextUseCase(translatedText, targetLanguage)
+                    try {
+                        speakTextUseCase(translatedText, targetLanguage)
+                    } catch (e: Exception) {
+                        // TTS failure shouldn't block the UI from returning to IDLE
+                    }
                 }
                 
-                // 5. Back to Idle
                 _uiState.update { 
                     it.copy(
                         state = ConversationState.IDLE,
-                        status = "点击话筒开始说话",
+                        status = "准备就绪",
                         listeningLanguage = null
                     )
                 }
@@ -142,33 +156,36 @@ class ConversationViewModel(
         }
     }
 
-    fun onStopClick() {
+    /**
+     * Aborts any current operation immediately.
+     */
+    fun onCancelClick() {
         activeJob?.cancel()
         activeJob = null
-        listenToSpeechUseCase.stop()
+        listenToSpeechUseCase.cancel()
         speakTextUseCase.stop()
         _uiState.update { 
             it.copy(
                 state = ConversationState.IDLE,
-                status = "已停止",
-                listeningLanguage = null
+                status = "准备就绪",
+                listeningLanguage = null,
+                errorMessage = null
             )
         }
     }
 
-    fun onReplayClick() {
-        val state = _uiState.value
-        if (state.translatedText.isNotEmpty() && state.targetLanguage != null) {
-            activeJob?.cancel()
-            activeJob = viewModelScope.launch {
-                try {
-                    _uiState.update { it.copy(state = ConversationState.SPEAKING, status = "正在重播...") }
-                    speakTextUseCase(state.translatedText, state.targetLanguage)
-                    _uiState.update { it.copy(state = ConversationState.IDLE, status = "点击话筒开始说话") }
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
-                    handleError("重播失败")
-                }
+    fun onReplayClick(text: String, language: Language) {
+        if (text.isEmpty()) return
+        
+        viewModelScope.launch {
+            try {
+                val previousStatus = _uiState.value.status
+                _uiState.update { it.copy(state = ConversationState.SPEAKING, status = "正在重播...") }
+                speakTextUseCase(text, language)
+                _uiState.update { it.copy(state = ConversationState.IDLE, status = previousStatus) }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                handleError("重播失败")
             }
         }
     }
@@ -177,7 +194,7 @@ class ConversationViewModel(
         _uiState.update { 
             it.copy(
                 state = ConversationState.ERROR,
-                status = "错误",
+                status = "发生错误",
                 errorMessage = message,
                 listeningLanguage = null
             )
@@ -186,9 +203,7 @@ class ConversationViewModel(
 
     override fun onCleared() {
         super.onCleared()
-        // No need to cancel activeJob here as viewModelScope will handle child jobs,
-        // but we should still stop engines.
-        listenToSpeechUseCase.stop()
+        listenToSpeechUseCase.cancel()
         speakTextUseCase.stop()
     }
 

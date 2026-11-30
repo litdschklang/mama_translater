@@ -30,7 +30,12 @@ interface SpeechRecognitionEngine {
     fun startListening(language: Language): Flow<SpeechRecognitionEvent>
     
     /**
-     * Stops listening and cancels any active session.
+     * Requests the speech recognizer to stop capturing audio and process what has been heard.
      */
     fun stopListening()
+
+    /**
+     * Aborts the current recognition session immediately.
+     */
+    fun cancelListening()
 }

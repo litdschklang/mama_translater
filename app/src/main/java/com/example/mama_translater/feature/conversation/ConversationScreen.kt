@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -37,18 +38,14 @@ fun ConversationScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    
+
     // Permission handling
     var pendingLanguage by remember { mutableStateOf<Language?>(null) }
-    
     val requestPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted: Boolean ->
         if (isGranted) {
-            pendingLanguage?.let {
-                if (it == Language.CHINESE) viewModel.onChineseMicClick()
-                else viewModel.onGermanMicClick()
-            }
+            pendingLanguage?.let { viewModel.onMicButtonClick(it) }
         }
         pendingLanguage = null
     }
@@ -56,8 +53,7 @@ fun ConversationScreen(
     val onMicClick: (Language) -> Unit = { language ->
         when (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)) {
             PackageManager.PERMISSION_GRANTED -> {
-                if (language == Language.CHINESE) viewModel.onChineseMicClick()
-                else viewModel.onGermanMicClick()
+                viewModel.onMicButtonClick(language)
             }
             else -> {
                 pendingLanguage = language
@@ -74,6 +70,13 @@ fun ConversationScreen(
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
+                },
+                actions = {
+                    if (uiState.state != ConversationState.IDLE) {
+                        TextButton(onClick = { viewModel.onCancelClick() }) {
+                            Text("取消", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
                 }
             )
         }
@@ -82,213 +85,161 @@ fun ConversationScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+        ) {
+            // 1. German Speaker Pane (Top half, rotated 180)
+            ConversationPane(
+                language = Language.GERMAN,
+                text = uiState.germanText,
+                isActiveListener = uiState.state == ConversationState.LISTENING && uiState.listeningLanguage == Language.GERMAN,
+                isProcessing = (uiState.state == ConversationState.STOPPING || uiState.state == ConversationState.RECOGNIZING) && uiState.listeningLanguage == Language.GERMAN,
+                isBusy = uiState.state != ConversationState.IDLE && uiState.state != ConversationState.ERROR,
+                status = if (uiState.listeningLanguage == Language.GERMAN) uiState.status else "",
+                onMicClick = { onMicClick(Language.GERMAN) },
+                modifier = Modifier
+                    .weight(1f)
+                    .graphicsLayer { rotationZ = 180f }
+                    .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.2f)),
+                onReplay = { viewModel.onReplayClick(uiState.germanText, Language.GERMAN) }
+            )
+
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+
+            // 2. Chinese Speaker Pane (Bottom half, normal orientation)
+            ConversationPane(
+                language = Language.CHINESE,
+                text = uiState.chineseText,
+                isActiveListener = uiState.state == ConversationState.LISTENING && uiState.listeningLanguage == Language.CHINESE,
+                isProcessing = (uiState.state == ConversationState.STOPPING || uiState.state == ConversationState.RECOGNIZING) && uiState.listeningLanguage == Language.CHINESE,
+                isBusy = uiState.state != ConversationState.IDLE && uiState.state != ConversationState.ERROR,
+                status = if (uiState.listeningLanguage == Language.CHINESE) uiState.status else "",
+                onMicClick = { onMicClick(Language.CHINESE) },
+                modifier = Modifier
+                    .weight(1f)
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f)),
+                onReplay = { viewModel.onReplayClick(uiState.chineseText, Language.CHINESE) }
+            )
+        }
+    }
+}
+
+@Composable
+fun ConversationPane(
+    language: Language,
+    text: String,
+    isActiveListener: Boolean,
+    isProcessing: Boolean,
+    isBusy: Boolean,
+    status: String,
+    onMicClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onReplay: () -> Unit
+) {
+    Box(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // 1. Status Indicator
-            StatusDisplay(uiState)
+            // Header: Language Label and Replay
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (language == Language.CHINESE) "🇨🇳 中文" else "🇩🇪 Deutsch",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (text.isNotEmpty() && !isBusy) {
+                    IconButton(onClick = onReplay, modifier = Modifier.padding(start = 8.dp)) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = "重播",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                }
+            }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // 2. Main Content (Translation Display)
+            // Main Content Area: Status or Translation Text
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(rememberScrollState()),
+                contentAlignment = Alignment.Center
             ) {
-                TranslationDisplay(uiState, onReplay = { viewModel.onReplayClick() })
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // 3. Microphone Controls
-            MicControlSection(
-                uiState = uiState,
-                onChineseMicClick = { onMicClick(Language.CHINESE) },
-                onGermanMicClick = { onMicClick(Language.GERMAN) },
-                onStopClick = { viewModel.onStopClick() }
-            )
-        }
-    }
-}
-
-@Composable
-fun StatusDisplay(uiState: ConversationUiState) {
-    val statusColor = when (uiState.state) {
-        ConversationState.LISTENING -> MaterialTheme.colorScheme.primary
-        ConversationState.ERROR -> MaterialTheme.colorScheme.error
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-    Surface(
-        color = statusColor.copy(alpha = 0.1f),
-        shape = MaterialTheme.shapes.extraLarge,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(
-            text = uiState.status,
-            style = MaterialTheme.typography.titleLarge,
-            color = statusColor,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(12.dp),
-            fontWeight = FontWeight.Bold
-        )
-    }
-}
-
-@Composable
-fun TranslationDisplay(uiState: ConversationUiState, onReplay: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        if (uiState.sourceText.isNotEmpty()) {
-            LanguageCard(
-                label = if (uiState.sourceLanguage == Language.CHINESE) "🇨🇳 中文 (原文)" else "🇩🇪 Deutsch (Original)",
-                text = uiState.sourceText,
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-        }
-
-        if (uiState.translatedText.isNotEmpty()) {
-            LanguageCard(
-                label = if (uiState.targetLanguage == Language.GERMAN) "🇩🇪 Deutsch (译文)" else "🇨🇳 中文 (翻译)",
-                text = uiState.translatedText,
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                showReplay = uiState.state == ConversationState.IDLE,
-                onReplay = onReplay
-            )
-        }
-
-        if (uiState.errorMessage != null) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = uiState.errorMessage,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(16.dp),
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun LanguageCard(
-    label: String,
-    text: String,
-    containerColor: Color,
-    showReplay: Boolean = false,
-    onReplay: () -> Unit = {}
-) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(text = label, style = MaterialTheme.typography.labelLarge)
-                if (showReplay) {
-                    IconButton(onClick = onReplay) {
-                        Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "重播")
+                if (status.isNotEmpty()) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (isProcessing) {
+                            CircularProgressIndicator(modifier = Modifier.size(48.dp))
+                            Spacer(modifier = Modifier.height(16.dp))
+                        }
+                        Text(
+                            text = status,
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = if (isActiveListener) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+                            textAlign = TextAlign.Center,
+                            fontWeight = FontWeight.Medium
+                        )
                     }
+                } else {
+                    Text(
+                        text = text.ifEmpty { if (isBusy) "" else "等待说话..." },
+                        style = MaterialTheme.typography.headlineSmall,
+                        textAlign = TextAlign.Center,
+                        fontWeight = if (text.isNotEmpty()) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (text.isEmpty()) Color.Gray.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurface,
+                        lineHeight = 36.sp
+                    )
                 }
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = text,
-                style = MaterialTheme.typography.headlineSmall,
-                lineHeight = 32.sp
-            )
-        }
-    }
-}
 
-@Composable
-fun MicControlSection(
-    uiState: ConversationUiState,
-    onChineseMicClick: () -> Unit,
-    onGermanMicClick: () -> Unit,
-    onStopClick: () -> Unit
-) {
-    val isBusy = uiState.state != ConversationState.IDLE && uiState.state != ConversationState.ERROR
+            Spacer(modifier = Modifier.height(16.dp))
 
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        if (isBusy) {
-            Button(
-                onClick = onStopClick,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                modifier = Modifier.height(64.dp).fillMaxWidth(0.6f),
-                shape = MaterialTheme.shapes.large
-            ) {
-                Icon(Icons.Default.Stop, contentDescription = "停止", modifier = Modifier.size(32.dp))
-                Spacer(modifier = Modifier.width(12.dp))
-                Text("停止", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                MicButton(
-                    label = "🇨🇳 中文",
-                    subLabel = "按住说话",
-                    active = uiState.listeningLanguage == Language.CHINESE,
-                    onClick = onChineseMicClick,
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                )
-                MicButton(
-                    label = "🇩🇪 Deutsch",
-                    subLabel = "Sprich Deutsch",
-                    active = uiState.listeningLanguage == Language.GERMAN,
-                    onClick = onGermanMicClick,
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+            // Footer: Microphone Action Button
+            val buttonColor = if (isActiveListener) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+            
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    modifier = Modifier
+                        .size(100.dp)
+                        .clip(CircleShape)
+                        .background(buttonColor.copy(alpha = 0.15f))
+                        .padding(8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Button(
+                        onClick = onMicClick,
+                        modifier = Modifier.fillMaxSize(),
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = buttonColor,
+                            disabledContainerColor = Color.Gray.copy(alpha = 0.3f)
+                        ),
+                        enabled = !isBusy || isActiveListener
+                    ) {
+                        Icon(
+                            imageVector = if (isActiveListener) Icons.Default.Stop else Icons.Default.Mic,
+                            contentDescription = if (isActiveListener) "停止" else "录音",
+                            modifier = Modifier.size(48.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = if (isActiveListener) "说完了点这里" else "点击我说话",
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 12.dp),
+                    color = if (isActiveListener) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (isActiveListener) FontWeight.Bold else FontWeight.Normal
                 )
             }
         }
-    }
-}
-
-@Composable
-fun MicButton(
-    label: String,
-    subLabel: String,
-    active: Boolean,
-    onClick: () -> Unit,
-    containerColor: Color
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            modifier = Modifier
-                .size(110.dp)
-                .clip(CircleShape)
-                .background(if (active) MaterialTheme.colorScheme.primary else containerColor)
-                .padding(4.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            IconButton(
-                onClick = onClick,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                Icon(
-                    Icons.Default.Mic,
-                    contentDescription = label,
-                    modifier = Modifier.size(56.dp),
-                    tint = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(text = label, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-        Text(text = subLabel, style = MaterialTheme.typography.labelSmall)
     }
 }
