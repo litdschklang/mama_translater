@@ -18,6 +18,7 @@ class SettingsRepository(private val context: Context) {
         val TRANSLATION_MODE = stringPreferencesKey("translation_mode")
         val AUTO_PLAY = booleanPreferencesKey("auto_play")
         val SPEECH_SPEED = floatPreferencesKey("speech_speed")
+        val CONVERSATION_TEXT_SIZE = intPreferencesKey("conversation_text_size")
     }
 
     companion object {
@@ -25,6 +26,11 @@ class SettingsRepository(private val context: Context) {
         const val MAX_SPEED = 2.0f
         const val DEFAULT_SPEED = 1.0f
         val DEFAULT_MODE = TranslationMode.ONLINE
+
+        const val MIN_TEXT_SIZE = 20
+        const val MAX_TEXT_SIZE = 48
+        const val DEFAULT_TEXT_SIZE = 28
+        const val TEXT_SIZE_STEP = 2
     }
 
     val translationMode: Flow<TranslationMode> = context.dataStore.data
@@ -61,6 +67,15 @@ class SettingsRepository(private val context: Context) {
             if (speed < MIN_SPEED) MIN_SPEED else if (speed > MAX_SPEED) MAX_SPEED else speed
         }
 
+    val conversationTextSize: Flow<Int> = context.dataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            val size = preferences[Keys.CONVERSATION_TEXT_SIZE] ?: DEFAULT_TEXT_SIZE
+            size.coerceIn(MIN_TEXT_SIZE, MAX_TEXT_SIZE)
+        }
+
     suspend fun setTranslationMode(mode: TranslationMode) {
         context.dataStore.edit { preferences ->
             preferences[Keys.TRANSLATION_MODE] = mode.name
@@ -77,6 +92,13 @@ class SettingsRepository(private val context: Context) {
         val validatedSpeed = if (speed < MIN_SPEED) MIN_SPEED else if (speed > MAX_SPEED) MAX_SPEED else speed
         context.dataStore.edit { preferences ->
             preferences[Keys.SPEECH_SPEED] = validatedSpeed
+        }
+    }
+
+    suspend fun setConversationTextSize(size: Int) {
+        val validatedSize = size.coerceIn(MIN_TEXT_SIZE, MAX_TEXT_SIZE)
+        context.dataStore.edit { preferences ->
+            preferences[Keys.CONVERSATION_TEXT_SIZE] = validatedSize
         }
     }
 }

@@ -12,7 +12,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,9 +29,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.mama_translater.core.model.Language
+import com.example.mama_translater.data.settings.SettingsRepository
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,6 +43,7 @@ fun ConversationScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var showTextSizeDialog by remember { mutableStateOf(false) }
 
     // Permission handling
     var pendingLanguage by remember { mutableStateOf<Language?>(null) }
@@ -72,6 +78,9 @@ fun ConversationScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showTextSizeDialog = true }) {
+                        Icon(Icons.Default.FormatSize, contentDescription = "调节字号")
+                    }
                     if (uiState.state != ConversationState.IDLE) {
                         TextButton(onClick = { viewModel.onCancelClick() }) {
                             Text("取消", color = MaterialTheme.colorScheme.error)
@@ -94,6 +103,7 @@ fun ConversationScreen(
                 isProcessing = (uiState.state == ConversationState.STOPPING || uiState.state == ConversationState.RECOGNIZING) && uiState.listeningLanguage == Language.GERMAN,
                 isBusy = uiState.state != ConversationState.IDLE && uiState.state != ConversationState.ERROR,
                 status = if (uiState.listeningLanguage == Language.GERMAN) uiState.status else "",
+                textSize = uiState.textSize,
                 onMicClick = { onMicClick(Language.GERMAN) },
                 modifier = Modifier
                     .weight(1f)
@@ -112,6 +122,7 @@ fun ConversationScreen(
                 isProcessing = (uiState.state == ConversationState.STOPPING || uiState.state == ConversationState.RECOGNIZING) && uiState.listeningLanguage == Language.CHINESE,
                 isBusy = uiState.state != ConversationState.IDLE && uiState.state != ConversationState.ERROR,
                 status = if (uiState.listeningLanguage == Language.CHINESE) uiState.status else "",
+                textSize = uiState.textSize,
                 onMicClick = { onMicClick(Language.CHINESE) },
                 modifier = Modifier
                     .weight(1f)
@@ -119,6 +130,14 @@ fun ConversationScreen(
                 onReplay = { viewModel.onReplayClick(uiState.chineseText, Language.CHINESE) }
             )
         }
+    }
+
+    if (showTextSizeDialog) {
+        TextSizeDialog(
+            currentSize = uiState.textSize,
+            onSizeChange = { viewModel.updateTextSize(it) },
+            onDismiss = { showTextSizeDialog = false }
+        )
     }
 }
 
@@ -130,6 +149,7 @@ fun ConversationPane(
     isProcessing: Boolean,
     isBusy: Boolean,
     status: String,
+    textSize: Int,
     onMicClick: () -> Unit,
     modifier: Modifier = Modifier,
     onReplay: () -> Unit
@@ -149,7 +169,7 @@ fun ConversationPane(
             ) {
                 Text(
                     text = if (language == Language.CHINESE) "🇨🇳 中文" else "🇩🇪 Deutsch",
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -192,11 +212,11 @@ fun ConversationPane(
                 } else {
                     Text(
                         text = text.ifEmpty { if (isBusy) "" else "等待说话..." },
-                        style = MaterialTheme.typography.headlineSmall,
+                        fontSize = textSize.sp,
                         textAlign = TextAlign.Center,
                         fontWeight = if (text.isNotEmpty()) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (text.isEmpty()) Color.Gray.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurface,
-                        lineHeight = 36.sp
+                        lineHeight = (textSize * 1.3).sp
                     )
                 }
             }
@@ -233,12 +253,100 @@ fun ConversationPane(
                     }
                 }
                 Text(
-                    text = if (isActiveListener) "说完了点这里" else "点击我说话",
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(top = 12.dp),
+                    text = if (isActiveListener) "说完了点这里" else "点击说话",
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(top = 8.dp),
                     color = if (isActiveListener) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = if (isActiveListener) FontWeight.Bold else FontWeight.Normal
                 )
+            }
+        }
+    }
+}
+
+@Composable
+fun TextSizeDialog(
+    currentSize: Int,
+    onSizeChange: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            shape = MaterialTheme.shapes.extraLarge
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(24.dp)
+                    .fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "调节对话文字大小",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                
+                Spacer(modifier = Modifier.height(24.dp))
+                
+                Text(
+                    text = "$currentSize sp",
+                    style = MaterialTheme.typography.displayMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                
+                Spacer(modifier = Modifier.height(16.dp))
+                
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    IconButton(
+                        onClick = { 
+                            onSizeChange(currentSize - SettingsRepository.TEXT_SIZE_STEP) 
+                        },
+                        enabled = currentSize > SettingsRepository.MIN_TEXT_SIZE
+                    ) {
+                        Icon(Icons.Default.Remove, contentDescription = "减小")
+                    }
+                    
+                    Slider(
+                        value = currentSize.toFloat(),
+                        onValueChange = { onSizeChange(it.toInt()) },
+                        valueRange = SettingsRepository.MIN_TEXT_SIZE.toFloat()..SettingsRepository.MAX_TEXT_SIZE.toFloat(),
+                        steps = (SettingsRepository.MAX_TEXT_SIZE - SettingsRepository.MIN_TEXT_SIZE) / SettingsRepository.TEXT_SIZE_STEP - 1,
+                        modifier = Modifier.weight(1f)
+                    )
+                    
+                    IconButton(
+                        onClick = { 
+                            onSizeChange(currentSize + SettingsRepository.TEXT_SIZE_STEP) 
+                        },
+                        enabled = currentSize < SettingsRepository.MAX_TEXT_SIZE
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "增大")
+                    }
+                }
+                
+                Spacer(modifier = Modifier.height(24.dp))
+                
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = { 
+                        onSizeChange(SettingsRepository.DEFAULT_TEXT_SIZE) 
+                    }) {
+                        Text("重置默认")
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(onClick = onDismiss) {
+                        Text("确定")
+                    }
+                }
             }
         }
     }

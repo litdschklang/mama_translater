@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -32,6 +34,13 @@ class ConversationViewModel(
 
     private var activeJob: Job? = null
 
+    init {
+        // Collect text size setting and update UI state
+        settingsRepository.conversationTextSize
+            .onEach { size -> _uiState.update { it.copy(textSize = size) } }
+            .launchIn(viewModelScope)
+    }
+
     /**
      * Handles microphone button clicks. Starts listening or gracefully stops.
      */
@@ -45,9 +54,6 @@ class ConversationViewModel(
         }
     }
 
-    /**
-     * Requests the engine to stop capturing audio and process what has been heard.
-     */
     private fun stopListeningGracefully() {
         if (_uiState.value.state != ConversationState.LISTENING) return
         
@@ -55,8 +61,15 @@ class ConversationViewModel(
         listenToSpeechUseCase.stop()
     }
 
-    private fun startConversationFlow(sourceLang: Language, targetLanguage: Language) {
+    private fun stopAllOperations() {
         activeJob?.cancel()
+        activeJob = null
+        listenToSpeechUseCase.cancel()
+        speakTextUseCase.stop()
+    }
+
+    private fun startConversationFlow(sourceLang: Language, targetLanguage: Language) {
+        stopAllOperations()
         activeJob = viewModelScope.launch {
             try {
                 // 1. Listening
@@ -82,10 +95,11 @@ class ConversationViewModel(
                         is SpeechRecognitionEvent.Success -> {
                             val recognizedText = event.result.recognizedText
                             _uiState.update { 
+                                // Preserve other pane text, update own pane
                                 if (sourceLang == Language.CHINESE) {
-                                    it.copy(chineseText = recognizedText, germanText = "")
+                                    it.copy(chineseText = recognizedText)
                                 } else {
-                                    it.copy(germanText = recognizedText, chineseText = "")
+                                    it.copy(germanText = recognizedText)
                                 }.copy(
                                     status = "正在翻译...",
                                     state = ConversationState.TRANSLATING
@@ -138,7 +152,7 @@ class ConversationViewModel(
                     try {
                         speakTextUseCase(translatedText, targetLanguage)
                     } catch (e: Exception) {
-                        // TTS failure shouldn't block the UI from returning to IDLE
+                        // Ignore TTS error
                     }
                 }
                 
@@ -156,14 +170,8 @@ class ConversationViewModel(
         }
     }
 
-    /**
-     * Aborts any current operation immediately.
-     */
     fun onCancelClick() {
-        activeJob?.cancel()
-        activeJob = null
-        listenToSpeechUseCase.cancel()
-        speakTextUseCase.stop()
+        stopAllOperations()
         _uiState.update { 
             it.copy(
                 state = ConversationState.IDLE,
@@ -177,7 +185,8 @@ class ConversationViewModel(
     fun onReplayClick(text: String, language: Language) {
         if (text.isEmpty()) return
         
-        viewModelScope.launch {
+        stopAllOperations()
+        activeJob = viewModelScope.launch {
             try {
                 val previousStatus = _uiState.value.status
                 _uiState.update { it.copy(state = ConversationState.SPEAKING, status = "正在重播...") }
@@ -187,6 +196,12 @@ class ConversationViewModel(
                 if (e is CancellationException) throw e
                 handleError("重播失败")
             }
+        }
+    }
+
+    fun updateTextSize(size: Int) {
+        viewModelScope.launch {
+            settingsRepository.setConversationTextSize(size)
         }
     }
 
@@ -203,8 +218,7 @@ class ConversationViewModel(
 
     override fun onCleared() {
         super.onCleared()
-        listenToSpeechUseCase.cancel()
-        speakTextUseCase.stop()
+        stopAllOperations()
     }
 
     companion object {

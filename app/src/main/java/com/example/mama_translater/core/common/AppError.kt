@@ -27,8 +27,7 @@ sealed class AppError(val technicalCause: Throwable? = null) {
      * Converts the error to a user-friendly Chinese message.
      */
     fun toUserMessage(): String {
-        // If the cause is a cancellation, we shouldn't show an error.
-        // In case it reaches here, we show a neutral message.
+        // Handle cancellation gracefully
         if (technicalCause is CancellationException || technicalCause?.cause is CancellationException) {
             return "操作已取消"
         }
@@ -41,7 +40,7 @@ sealed class AppError(val technicalCause: Throwable? = null) {
             PermissionDenied -> "应用缺少必要的权限（如麦克风），请在设置中开启。"
             is Unknown -> {
                 val msg = userMessage ?: technicalCause?.localizedMessage
-                // Filter technical coroutine cancellation messages
+                // Harden: Avoid showing technical coroutine cancellation messages
                 if (msg == null || msg.contains("Coroutine", ignoreCase = true) || msg.contains("cancelled", ignoreCase = true)) {
                     "发生了一些意想不到的问题，请重试。"
                 } else {
