@@ -255,7 +255,7 @@ fun ConversationPane(
                 Text(
                     text = if (isActiveListener) "说完了点这里" else "点击说话",
                     style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(top = 8.dp),
+                    modifier = Modifier.padding(top = 12.dp),
                     color = if (isActiveListener) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = if (isActiveListener) FontWeight.Bold else FontWeight.Normal
                 )
@@ -315,7 +315,10 @@ fun TextSizeDialog(
                     
                     Slider(
                         value = currentSize.toFloat(),
-                        onValueChange = { onSizeChange(it.toInt()) },
+                        onValueChange = { 
+                            // Fix 1: Normalize to nearest valid step of 2
+                            onSizeChange(SettingsRepository.normalizeTextSize(it))
+                        },
                         valueRange = SettingsRepository.MIN_TEXT_SIZE.toFloat()..SettingsRepository.MAX_TEXT_SIZE.toFloat(),
                         steps = (SettingsRepository.MAX_TEXT_SIZE - SettingsRepository.MIN_TEXT_SIZE) / SettingsRepository.TEXT_SIZE_STEP - 1,
                         modifier = Modifier.weight(1f)

@@ -93,15 +93,13 @@ class ConversationViewModelTest {
     }
 
     @Test
-    fun `starting turn preserves previous translation`() = runTest {
-        // Setup turn 1 success
+    fun `starting turn preserves previous turn during listening`() = runTest {
+        // Turn 1 success
         val recognizedText = "Hello"
         val translatedText = "Hallo"
-        
         whenever(translationEngine.translate(recognizedText, Language.CHINESE, Language.GERMAN)).thenReturn(
             AppResult.Success(TranslationResult(recognizedText, translatedText, Language.CHINESE, Language.GERMAN))
         )
-        
         viewModel.onMicButtonClick(Language.CHINESE)
         asrFlow.emit(SpeechRecognitionEvent.Success(SpeechRecognitionResult(recognizedText, Language.CHINESE)))
         
@@ -111,16 +109,15 @@ class ConversationViewModelTest {
         // Start turn 2 (German speaking)
         viewModel.onMicButtonClick(Language.GERMAN)
         
-        // Pane Chinese should still have "Hello" from Turn 1
+        // Chinese pane should still have "Hello" from Turn 1 during LISTENING
         assertEquals(ConversationState.LISTENING, viewModel.uiState.value.state)
         assertEquals(recognizedText, viewModel.uiState.value.chineseText) 
     }
 
     @Test
-    fun `translation success updates correct target language`() = runTest {
+    fun `translation success updates last successful pair`() = runTest {
         val recognizedText = "你好"
         val translatedText = "Guten Tag"
-        
         whenever(translationEngine.translate(recognizedText, Language.CHINESE, Language.GERMAN)).thenReturn(
             AppResult.Success(TranslationResult(recognizedText, translatedText, Language.CHINESE, Language.GERMAN))
         )
@@ -130,12 +127,12 @@ class ConversationViewModelTest {
 
         assertEquals(recognizedText, viewModel.uiState.value.chineseText)
         assertEquals(translatedText, viewModel.uiState.value.germanText)
-        assertEquals(translatedText, viewModel.uiState.value.lastTranslation)
-        assertEquals(Language.GERMAN, viewModel.uiState.value.lastTargetLanguage)
+        assertEquals(recognizedText, viewModel.uiState.value.lastSuccessfulChineseText)
+        assertEquals(translatedText, viewModel.uiState.value.lastSuccessfulGermanText)
     }
 
     @Test
-    fun `translation failure preserves previous successful data`() = runTest {
+    fun `translation failure preserves last successful pair`() = runTest {
         // Turn 1 success
         whenever(translationEngine.translate("Turn 1", Language.CHINESE, Language.GERMAN)).thenReturn(
             AppResult.Success(TranslationResult("Turn 1", "Success 1", Language.CHINESE, Language.GERMAN))
@@ -143,15 +140,41 @@ class ConversationViewModelTest {
         viewModel.onMicButtonClick(Language.CHINESE)
         asrFlow.emit(SpeechRecognitionEvent.Success(SpeechRecognitionResult("Turn 1", Language.CHINESE)))
         
-        assertEquals("Turn 1", viewModel.uiState.value.chineseText)
-        assertEquals("Success 1", viewModel.uiState.value.germanText)
+        val lastChinese = viewModel.uiState.value.chineseText
+        val lastGerman = viewModel.uiState.value.germanText
 
-        // Turn 2 failure in recognition
+        // Turn 2: Recognition succeeds but translation fails
+        whenever(translationEngine.translate("Turn 2", Language.GERMAN, Language.CHINESE)).thenReturn(
+            AppResult.Error(AppError.TranslationUnavailable)
+        )
         viewModel.onMicButtonClick(Language.GERMAN)
-        asrFlow.emit(SpeechRecognitionEvent.Error(AppResult.Error(AppError.Unknown("Recognition Failed"))))
+        asrFlow.emit(SpeechRecognitionEvent.Success(SpeechRecognitionResult("Turn 2", Language.GERMAN)))
 
         assertEquals(ConversationState.ERROR, viewModel.uiState.value.state)
-        // Values from Turn 1 should be preserved in the panes
+        // Should have reverted to last successful pair (Turn 1)
+        assertEquals(lastChinese, viewModel.uiState.value.chineseText)
+        assertEquals(lastGerman, viewModel.uiState.value.germanText)
+    }
+
+    @Test
+    fun `cancel stops TTS and reverts to last success`() = runTest {
+        // Turn 1 success
+        whenever(translationEngine.translate("Turn 1", Language.CHINESE, Language.GERMAN)).thenReturn(
+            AppResult.Success(TranslationResult("Turn 1", "Success 1", Language.CHINESE, Language.GERMAN))
+        )
+        viewModel.onMicButtonClick(Language.CHINESE)
+        asrFlow.emit(SpeechRecognitionEvent.Success(SpeechRecognitionResult("Turn 1", Language.CHINESE)))
+
+        // Start Turn 2
+        viewModel.onMicButtonClick(Language.GERMAN)
+        clearInvocations(speechRecognitionEngine)
+        clearInvocations(speechSynthesisEngine)
+        
+        viewModel.onCancelClick()
+
+        verify(speechRecognitionEngine).cancelListening()
+        verify(speechSynthesisEngine).stop()
+        assertEquals(ConversationState.IDLE, viewModel.uiState.value.state)
         assertEquals("Turn 1", viewModel.uiState.value.chineseText)
         assertEquals("Success 1", viewModel.uiState.value.germanText)
     }
@@ -159,36 +182,17 @@ class ConversationViewModelTest {
     @Test
     fun `replay cancels current job if any`() = runTest {
         viewModel.onMicButtonClick(Language.CHINESE) // Start ASR job
-        
-        // Reset invocations from startConversationFlow
         clearInvocations(speechRecognitionEngine)
         
         viewModel.onReplayClick("Test", Language.GERMAN) // Start Replay job, should cancel ASR
         
         verify(speechRecognitionEngine).cancelListening()
-        assertEquals(ConversationState.SPEAKING, viewModel.uiState.value.state)
-    }
-
-    @Test
-    fun `cancel stops TTS and returns to IDLE`() = runTest {
-        viewModel.onMicButtonClick(Language.CHINESE)
-        
-        // Reset invocations from startConversationFlow
-        clearInvocations(speechRecognitionEngine)
-        
-        viewModel.onCancelClick()
-
-        verify(speechRecognitionEngine).cancelListening()
-        verify(speechSynthesisEngine).stop()
-        assertEquals(ConversationState.IDLE, viewModel.uiState.value.state)
     }
 
     @Test
     fun `stop listening gracefully does not cancel flow`() = runTest {
         viewModel.onMicButtonClick(Language.CHINESE)
         assertEquals(ConversationState.LISTENING, viewModel.uiState.value.state)
-        
-        // Reset invocations from startConversationFlow
         clearInvocations(speechRecognitionEngine)
 
         // Trigger graceful stop

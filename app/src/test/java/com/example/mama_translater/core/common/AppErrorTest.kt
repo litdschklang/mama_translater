@@ -18,6 +18,7 @@ class AppErrorTest {
     @Test
     fun testToUserMessage_UnknownError_Default() {
         val error = AppError.Unknown()
+        // Updated implementation default message
         assertEquals("发生了一些意想不到的问题，请重试。", error.toUserMessage())
     }
 

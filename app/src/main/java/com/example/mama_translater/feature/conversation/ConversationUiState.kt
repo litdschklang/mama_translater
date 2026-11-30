@@ -17,11 +17,13 @@ data class ConversationUiState(
     val state: ConversationState = ConversationState.IDLE,
     val listeningLanguage: Language? = null,
     val status: String = "点击话筒开始说话",
-    // Text to display in the German (Top) pane
+    // Current text visible in panes
     val germanText: String = "",
-    // Text to display in the Chinese (Bottom) pane
     val chineseText: String = "",
-    // Current turn info
+    // Backups for restoration on failure
+    val lastSuccessfulGermanText: String = "",
+    val lastSuccessfulChineseText: String = "",
+    // Turn tracking
     val lastTranslation: String = "",
     val lastTargetLanguage: Language? = null,
     val textSize: Int = SettingsRepository.DEFAULT_TEXT_SIZE,

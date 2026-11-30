@@ -1,26 +1,9 @@
 package com.example.mama_translater.data.settings
 
-import android.content.Context
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.preferencesDataStore
 import com.example.mama_translater.core.model.TranslationMode
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Test
-import org.mockito.Mockito.mock
-import org.mockito.kotlin.any
-import org.mockito.kotlin.whenever
 
-/**
- * Unit tests for [SettingsRepository] logic.
- * Note: DataStore testing usually requires more setup (temporary files), 
- * so we focus on the public constants and logic if possible, or mock the context.
- * For this hardened task, we ensure defaults and range logic are sound.
- */
 class SettingsRepositoryTest {
 
     @Test
@@ -35,8 +18,21 @@ class SettingsRepositoryTest {
         assertEquals(20, SettingsRepository.MIN_TEXT_SIZE)
         assertEquals(48, SettingsRepository.MAX_TEXT_SIZE)
     }
-    
-    // Detailed persistence tests would require a specialized test DataStore.
-    // Given the constraints of "minimal changes", we rely on manual verification 
-    // of the coerceIn logic in the repository code.
+
+    @Test
+    fun testNormalizeTextSize() {
+        // Test rounding to nearest step of 2
+        assertEquals(28, SettingsRepository.normalizeTextSize(27.6f))
+        assertEquals(28, SettingsRepository.normalizeTextSize(28.4f))
+        assertEquals(30, SettingsRepository.normalizeTextSize(29.1f))
+        
+        // Test bounds
+        assertEquals(20, SettingsRepository.normalizeTextSize(15f))
+        assertEquals(48, SettingsRepository.normalizeTextSize(100f))
+        
+        // Test specific steps
+        assertEquals(20, SettingsRepository.normalizeTextSize(20f))
+        assertEquals(22, SettingsRepository.normalizeTextSize(21f))
+        assertEquals(22, SettingsRepository.normalizeTextSize(22f))
+    }
 }

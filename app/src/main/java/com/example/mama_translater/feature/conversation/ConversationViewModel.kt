@@ -13,6 +13,7 @@ import com.example.mama_translater.domain.speech.SpeechRecognitionEvent
 import com.example.mama_translater.domain.translation.TranslateTextUseCase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class ConversationViewModel(
@@ -46,11 +48,23 @@ class ConversationViewModel(
      */
     fun onMicButtonClick(language: Language) {
         val currentState = _uiState.value
-        if (currentState.state == ConversationState.IDLE || currentState.state == ConversationState.ERROR) {
+        if (currentState.state == ConversationState.LISTENING && currentState.listeningLanguage == language) {
+            stopListeningGracefully()
+        } else {
             val targetLang = if (language == Language.CHINESE) Language.GERMAN else Language.CHINESE
             startConversationFlow(language, targetLang)
-        } else if (currentState.state == ConversationState.LISTENING && currentState.listeningLanguage == language) {
+        }
+    }
+
+    /**
+     * Primary stop action from the UI.
+     */
+    fun onStopButtonClick() {
+        val currentState = _uiState.value
+        if (currentState.state == ConversationState.LISTENING) {
             stopListeningGracefully()
+        } else if (currentState.state != ConversationState.IDLE) {
+            onCancelClick()
         }
     }
 
@@ -83,6 +97,9 @@ class ConversationViewModel(
                 }
 
                 listenToSpeechUseCase(sourceLang).collect { event ->
+                    // Coordination: Ignore events if the job was cancelled or replaced
+                    if (!currentCoroutineContext().isActive) return@collect
+
                     when (event) {
                         is SpeechRecognitionEvent.EndOfSpeech -> {
                             _uiState.update { 
@@ -95,11 +112,12 @@ class ConversationViewModel(
                         is SpeechRecognitionEvent.Success -> {
                             val recognizedText = event.result.recognizedText
                             _uiState.update { 
-                                // Preserve other pane text, update own pane
+                                // Stability Fix: Clear other side during processing to avoid mismatched pair display.
+                                // We are about to fetch a new translation, so we clear the old one.
                                 if (sourceLang == Language.CHINESE) {
-                                    it.copy(chineseText = recognizedText)
+                                    it.copy(chineseText = recognizedText, germanText = "")
                                 } else {
-                                    it.copy(germanText = recognizedText)
+                                    it.copy(germanText = recognizedText, chineseText = "")
                                 }.copy(
                                     status = "正在翻译...",
                                     state = ConversationState.TRANSLATING
@@ -131,17 +149,30 @@ class ConversationViewModel(
             isOffline = isOffline
         )
 
+        // Safety check: ensure we are still the active task and scope is alive
+        if (!currentCoroutineContext().isActive || activeJob?.isActive != true) return
+
         when (translationResult) {
             is AppResult.Success -> {
                 val translatedText = translationResult.data.translatedText
+                val newGerman: String
+                val newChinese: String
+                if (targetLanguage == Language.GERMAN) {
+                    newGerman = translatedText
+                    newChinese = text
+                } else {
+                    newGerman = text
+                    newChinese = translatedText
+                }
+
                 _uiState.update { 
-                    if (targetLanguage == Language.GERMAN) {
-                        it.copy(germanText = translatedText)
-                    } else {
-                        it.copy(chineseText = translatedText)
-                    }.copy(
+                    it.copy(
                         state = ConversationState.SPEAKING,
                         status = "正在播放...",
+                        germanText = newGerman,
+                        chineseText = newChinese,
+                        lastSuccessfulGermanText = newGerman,
+                        lastSuccessfulChineseText = newChinese,
                         lastTranslation = translatedText,
                         lastTargetLanguage = targetLanguage
                     )
@@ -152,7 +183,9 @@ class ConversationViewModel(
                     try {
                         speakTextUseCase(translatedText, targetLanguage)
                     } catch (e: Exception) {
-                        // Ignore TTS error
+                        // Fix 2: Rethrow CancellationException instead of swallowing it by the TTS error handler
+                        if (e is CancellationException) throw e
+                        // Ordinary TTS failures are ignored to allow the turn to finish in UI
                     }
                 }
                 
@@ -170,6 +203,9 @@ class ConversationViewModel(
         }
     }
 
+    /**
+     * Aborts any current operation and reverts to the last successfully translated pair.
+     */
     fun onCancelClick() {
         stopAllOperations()
         _uiState.update { 
@@ -177,7 +213,9 @@ class ConversationViewModel(
                 state = ConversationState.IDLE,
                 status = "准备就绪",
                 listeningLanguage = null,
-                errorMessage = null
+                errorMessage = null,
+                germanText = it.lastSuccessfulGermanText,
+                chineseText = it.lastSuccessfulChineseText
             )
         }
     }
@@ -205,13 +243,19 @@ class ConversationViewModel(
         }
     }
 
+    fun clearErrorMessage() {
+        _uiState.update { it.copy(errorMessage = null) }
+    }
+
     private fun handleError(message: String) {
         _uiState.update { 
             it.copy(
                 state = ConversationState.ERROR,
                 status = "发生错误",
                 errorMessage = message,
-                listeningLanguage = null
+                listeningLanguage = null,
+                germanText = it.lastSuccessfulGermanText,
+                chineseText = it.lastSuccessfulChineseText
             )
         }
     }

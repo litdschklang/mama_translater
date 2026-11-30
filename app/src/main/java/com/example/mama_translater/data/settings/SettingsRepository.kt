@@ -9,9 +9,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.io.IOException
+import kotlin.math.roundToInt
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
+/**
+ * Robust repository for managing app settings using DataStore.
+ * Ensures data consistency and provides safe defaults.
+ */
 class SettingsRepository(private val context: Context) {
 
     private object Keys {
@@ -31,6 +36,18 @@ class SettingsRepository(private val context: Context) {
         const val MAX_TEXT_SIZE = 48
         const val DEFAULT_TEXT_SIZE = 28
         const val TEXT_SIZE_STEP = 2
+
+        /**
+         * Normalizes a text size to the nearest valid step of [TEXT_SIZE_STEP].
+         * Enforces bounds and strictly follows quantized steps (e.g., 20, 22, 24...).
+         */
+        fun normalizeTextSize(size: Float): Int {
+            // Quantize to steps of 2 starting from the minimum size
+            val steps = ((size - MIN_TEXT_SIZE) / TEXT_SIZE_STEP).roundToInt()
+            val stepped = MIN_TEXT_SIZE + (steps * TEXT_SIZE_STEP)
+            // Clamp to specified bounds
+            return stepped.coerceIn(MIN_TEXT_SIZE, MAX_TEXT_SIZE)
+        }
     }
 
     val translationMode: Flow<TranslationMode> = context.dataStore.data
@@ -73,7 +90,7 @@ class SettingsRepository(private val context: Context) {
         }
         .map { preferences ->
             val size = preferences[Keys.CONVERSATION_TEXT_SIZE] ?: DEFAULT_TEXT_SIZE
-            size.coerceIn(MIN_TEXT_SIZE, MAX_TEXT_SIZE)
+            normalizeTextSize(size.toFloat())
         }
 
     suspend fun setTranslationMode(mode: TranslationMode) {
@@ -96,7 +113,7 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setConversationTextSize(size: Int) {
-        val validatedSize = size.coerceIn(MIN_TEXT_SIZE, MAX_TEXT_SIZE)
+        val validatedSize = normalizeTextSize(size.toFloat())
         context.dataStore.edit { preferences ->
             preferences[Keys.CONVERSATION_TEXT_SIZE] = validatedSize
         }
