@@ -14,7 +14,7 @@ enum class ConversationState {
 }
 
 data class ConversationTurn(
-    val id: Long,
+    val id: String,
     val sourceLanguage: Language,
     val sourceText: String,
     val translatedText: String,

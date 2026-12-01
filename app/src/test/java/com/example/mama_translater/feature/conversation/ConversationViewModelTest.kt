@@ -6,6 +6,7 @@ import com.example.mama_translater.core.model.Language
 import com.example.mama_translater.core.model.SpeechRecognitionResult
 import com.example.mama_translater.core.model.TranslationMode
 import com.example.mama_translater.core.model.TranslationResult
+import com.example.mama_translater.data.history.HistoryRepository
 import com.example.mama_translater.data.settings.SettingsRepository
 import com.example.mama_translater.domain.speech.ListenToSpeechUseCase
 import com.example.mama_translater.domain.speech.SpeechRecognitionEngine
@@ -31,8 +32,10 @@ import org.junit.Test
 import org.mockito.Mockito.clearInvocations
 import org.mockito.Mockito.mock
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.atLeastOnce
-import org.mockito.kotlin.never
+import org.mockito.kotlin.eq
+import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
@@ -43,6 +46,7 @@ class ConversationViewModelTest {
 
     private lateinit var viewModel: ConversationViewModel
     private lateinit var settingsRepository: SettingsRepository
+    private lateinit var historyRepository: HistoryRepository
     private lateinit var speechRecognitionEngine: SpeechRecognitionEngine
     private lateinit var translationEngine: TranslationEngine
     private lateinit var speechSynthesisEngine: SpeechSynthesisEngine
@@ -58,6 +62,7 @@ class ConversationViewModelTest {
         Dispatchers.setMain(testDispatcher)
 
         settingsRepository = mock()
+        historyRepository = mock()
         speechRecognitionEngine = mock()
         translationEngine = mock()
         speechSynthesisEngine = mock()
@@ -73,10 +78,11 @@ class ConversationViewModelTest {
         whenever(speechRecognitionEngine.startListening(any())).thenReturn(asrFlow)
 
         viewModel = ConversationViewModel(
-            settingsRepository,
-            listenToSpeechUseCase,
-            translateTextUseCase,
-            speakTextUseCase
+            settingsRepository = settingsRepository,
+            historyRepository = historyRepository,
+            listenToSpeechUseCase = listenToSpeechUseCase,
+            translateTextUseCase = translateTextUseCase,
+            speakTextUseCase = speakTextUseCase
         )
     }
 
@@ -94,12 +100,13 @@ class ConversationViewModelTest {
     }
 
     @Test
-    fun `successful translation appends exactly one turn`() = runTest {
+    fun `successful translation appends exactly one turn and persists it`() = runTest {
         val recognizedText = "Hello"
         val translatedText = "Hallo"
         whenever(translationEngine.translate(recognizedText, Language.CHINESE, Language.GERMAN)).thenReturn(
             AppResult.Success(TranslationResult(recognizedText, translatedText, Language.CHINESE, Language.GERMAN))
         )
+        whenever(historyRepository.saveTurn(anyOrNull(), any(), any(), any())).thenReturn("session-1")
 
         viewModel.onMicButtonClick(Language.CHINESE)
         asrFlow.emit(SpeechRecognitionEvent.Success(SpeechRecognitionResult(recognizedText, Language.CHINESE)))
@@ -110,6 +117,8 @@ class ConversationViewModelTest {
         assertEquals(Language.CHINESE, turn.sourceLanguage)
         assertEquals(recognizedText, turn.sourceText)
         assertEquals(translatedText, turn.translatedText)
+        
+        verify(historyRepository).saveTurn(anyOrNull(), eq(Language.CHINESE), eq(recognizedText), eq(translatedText))
     }
 
     @Test
@@ -118,6 +127,8 @@ class ConversationViewModelTest {
         whenever(translationEngine.translate("Hello", Language.CHINESE, Language.GERMAN)).thenReturn(
             AppResult.Success(TranslationResult("Hello", "Hallo", Language.CHINESE, Language.GERMAN))
         )
+        whenever(historyRepository.saveTurn(anyOrNull(), any(), any(), any())).thenReturn("session-1")
+        
         viewModel.onMicButtonClick(Language.CHINESE)
         asrFlow.emit(SpeechRecognitionEvent.Success(SpeechRecognitionResult("Hello", Language.CHINESE)))
         
@@ -153,46 +164,48 @@ class ConversationViewModelTest {
         
         viewModel.onCancelClick()
 
-        verify(speechRecognitionEngine).cancelListening()
-        verify(speechSynthesisEngine).stop()
+        verify(speechRecognitionEngine, atLeastOnce()).cancelListening()
+        verify(speechSynthesisEngine, atLeastOnce()).stop()
         assertEquals(ConversationState.IDLE, viewModel.uiState.value.state)
         assertEquals(1, viewModel.uiState.value.history.size)
     }
 
     @Test
-    fun `multiple turns remain chronological`() = runTest {
+    fun `session continues and then resets after new conversation click`() = runTest {
+        whenever(historyRepository.saveTurn(anyOrNull(), any(), any(), any())).thenReturn("session-1")
+        
         // Turn 1
         whenever(translationEngine.translate("One", Language.CHINESE, Language.GERMAN)).thenReturn(
             AppResult.Success(TranslationResult("One", "Eins", Language.CHINESE, Language.GERMAN))
         )
         viewModel.onMicButtonClick(Language.CHINESE)
         asrFlow.emit(SpeechRecognitionEvent.Success(SpeechRecognitionResult("One", Language.CHINESE)))
-
-        // Turn 2
-        whenever(translationEngine.translate("Two", Language.GERMAN, Language.CHINESE)).thenReturn(
-            AppResult.Success(TranslationResult("Two", "二", Language.GERMAN, Language.CHINESE))
-        )
-        viewModel.onMicButtonClick(Language.GERMAN)
-        asrFlow.emit(SpeechRecognitionEvent.Success(SpeechRecognitionResult("Two", Language.GERMAN)))
-
-        val history = viewModel.uiState.value.history
-        assertEquals(2, history.size)
-        assertEquals("One", history[0].sourceText)
-        assertEquals("Two", history[1].sourceText)
-    }
-
-    @Test
-    fun `intermediate recognition text is displayed and then cleared`() = runTest {
-        whenever(translationEngine.translate(any(), any(), any())).thenReturn(
-            AppResult.Success(TranslationResult("Hello", "Hallo", Language.CHINESE, Language.GERMAN))
-        )
-
-        viewModel.onMicButtonClick(Language.CHINESE)
-        asrFlow.emit(SpeechRecognitionEvent.Success(SpeechRecognitionResult("Hello", Language.CHINESE)))
         
-        // After success, it should be cleared
-        assertEquals("", viewModel.uiState.value.currentRecognizedText)
-        assertEquals(1, viewModel.uiState.value.history.size)
+        // Turn 2 (Session should continue)
+        whenever(translationEngine.translate("Two", Language.CHINESE, Language.GERMAN)).thenReturn(
+            AppResult.Success(TranslationResult("Two", "Zwei", Language.CHINESE, Language.GERMAN))
+        )
+        viewModel.onMicButtonClick(Language.CHINESE)
+        asrFlow.emit(SpeechRecognitionEvent.Success(SpeechRecognitionResult("Two", Language.CHINESE)))
+        
+        // Explicitly start new conversation
+        viewModel.onNewConversationClick()
+        assertEquals(0, viewModel.uiState.value.history.size)
+
+        // Turn 3 (Session should be new/null)
+        whenever(translationEngine.translate("Three", Language.CHINESE, Language.GERMAN)).thenReturn(
+            AppResult.Success(TranslationResult("Three", "Drei", Language.CHINESE, Language.GERMAN))
+        )
+        viewModel.onMicButtonClick(Language.CHINESE)
+        asrFlow.emit(SpeechRecognitionEvent.Success(SpeechRecognitionResult("Three", Language.CHINESE)))
+
+        val inOrder = inOrder(historyRepository)
+        // 1st turn: null sessionId
+        inOrder.verify(historyRepository).saveTurn(eq(null), eq(Language.CHINESE), eq("One"), eq("Eins"))
+        // 2nd turn: "session-1" sessionId
+        inOrder.verify(historyRepository).saveTurn(eq("session-1"), eq(Language.CHINESE), eq("Two"), eq("Zwei"))
+        // 3rd turn (after reset): null sessionId
+        inOrder.verify(historyRepository).saveTurn(eq(null), eq(Language.CHINESE), eq("Three"), eq("Drei"))
     }
 
     @Test

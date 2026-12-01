@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.FormatSize
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Stop
@@ -41,7 +42,8 @@ import com.example.mama_translater.data.settings.SettingsRepository
 @Composable
 fun ConversationScreen(
     viewModel: ConversationViewModel,
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    onNavigateToHistory: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -80,8 +82,14 @@ fun ConversationScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onNavigateToHistory) {
+                        Icon(Icons.Default.History, contentDescription = "历史记录")
+                    }
                     IconButton(onClick = { showTextSizeDialog = true }) {
                         Icon(Icons.Default.FormatSize, contentDescription = "调节字号")
+                    }
+                    TextButton(onClick = { viewModel.onNewConversationClick() }) {
+                        Text("新对话")
                     }
                     if (uiState.state != ConversationState.IDLE) {
                         TextButton(onClick = { viewModel.onCancelClick() }) {

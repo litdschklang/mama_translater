@@ -1,6 +1,8 @@
 package com.example.mama_translater.app
 
 import android.content.Context
+import com.example.mama_translater.data.history.HistoryDatabase
+import com.example.mama_translater.data.history.HistoryRepository
 import com.example.mama_translater.data.settings.SettingsRepository
 import com.example.mama_translater.data.speech.AndroidSpeechRecognitionEngine
 import com.example.mama_translater.data.speech.AndroidSpeechSynthesisEngine
@@ -18,6 +20,14 @@ class AppContainer(private val context: Context) {
 
     val settingsRepository: SettingsRepository by lazy {
         SettingsRepository(context)
+    }
+
+    private val database: HistoryDatabase by lazy {
+        HistoryDatabase.getDatabase(context)
+    }
+
+    val historyRepository: HistoryRepository by lazy {
+        HistoryRepository(database.historyDao())
     }
 
     private val onlineTranslationEngine = OnlineTranslationEngine()

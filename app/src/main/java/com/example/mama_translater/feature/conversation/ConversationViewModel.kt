@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.mama_translater.core.common.AppResult
 import com.example.mama_translater.core.model.Language
 import com.example.mama_translater.core.model.TranslationMode
+import com.example.mama_translater.data.history.HistoryRepository
 import com.example.mama_translater.data.settings.SettingsRepository
 import com.example.mama_translater.domain.speech.ListenToSpeechUseCase
 import com.example.mama_translater.domain.speech.SpeakTextUseCase
@@ -26,6 +27,7 @@ import kotlinx.coroutines.launch
 
 class ConversationViewModel(
     private val settingsRepository: SettingsRepository,
+    private val historyRepository: HistoryRepository,
     private val listenToSpeechUseCase: ListenToSpeechUseCase,
     private val translateTextUseCase: TranslateTextUseCase,
     private val speakTextUseCase: SpeakTextUseCase
@@ -35,6 +37,7 @@ class ConversationViewModel(
     val uiState: StateFlow<ConversationUiState> = _uiState.asStateFlow()
 
     private var activeJob: Job? = null
+    private var activeSessionId: String? = null
 
     init {
         // Collect text size setting and update UI state
@@ -134,9 +137,17 @@ class ConversationViewModel(
             is AppResult.Success -> {
                 val translatedText = translationResult.data.translatedText
                 
-                // Part 2: Add in-memory conversation history
+                // Persistence: Save turn and potentially update/create session
+                val sessionId = historyRepository.saveTurn(
+                    sessionId = activeSessionId,
+                    sourceLang = sourceLang,
+                    sourceText = text,
+                    translatedText = translatedText
+                )
+                activeSessionId = sessionId
+
                 val newTurn = ConversationTurn(
-                    id = System.nanoTime(),
+                    id = System.nanoTime().toString(),
                     sourceLanguage = sourceLang,
                     sourceText = text,
                     translatedText = translatedText
@@ -146,7 +157,7 @@ class ConversationViewModel(
                     it.copy(
                         state = ConversationState.SPEAKING,
                         history = it.history + newTurn,
-                        currentRecognizedText = "", // Clear pending text once turn is successful
+                        currentRecognizedText = "",
                         currentSourceLanguage = null
                     )
                 }
@@ -174,8 +185,23 @@ class ConversationViewModel(
     }
 
     /**
-     * Aborts any current operation. Keeps history.
+     * Explicitly starts a new conversation session.
      */
+    fun onNewConversationClick() {
+        stopAllOperations()
+        activeSessionId = null
+        _uiState.update { 
+            it.copy(
+                state = ConversationState.IDLE,
+                listeningLanguage = null,
+                history = emptyList(),
+                currentRecognizedText = "",
+                currentSourceLanguage = null,
+                errorMessage = null
+            )
+        }
+    }
+
     fun onCancelClick() {
         stopAllOperations()
         _uiState.update { 
@@ -231,6 +257,7 @@ class ConversationViewModel(
     companion object {
         fun provideFactory(
             settingsRepository: SettingsRepository,
+            historyRepository: HistoryRepository,
             listenToSpeechUseCase: ListenToSpeechUseCase,
             translateTextUseCase: TranslateTextUseCase,
             speakTextUseCase: SpeakTextUseCase
@@ -240,6 +267,7 @@ class ConversationViewModel(
                 if (modelClass.isAssignableFrom(ConversationViewModel::class.java)) {
                     return ConversationViewModel(
                         settingsRepository,
+                        historyRepository,
                         listenToSpeechUseCase,
                         translateTextUseCase,
                         speakTextUseCase
