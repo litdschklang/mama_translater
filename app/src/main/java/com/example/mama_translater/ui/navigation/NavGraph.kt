@@ -89,7 +89,8 @@ fun MamaTranslateNavGraph(
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToDetail = { sessionId ->
                     navController.navigate(Destinations.historyDetail(sessionId))
-                }
+                },
+                textSize = container.settingsRepository.conversationTextSize
             )
         }
 

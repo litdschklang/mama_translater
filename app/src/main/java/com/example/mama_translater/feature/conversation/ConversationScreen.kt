@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -48,6 +49,8 @@ fun ConversationScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showTextSizeDialog by remember { mutableStateOf(false) }
+    
+    val scale = uiState.textSize / 28f
 
     // Permission handling
     var pendingLanguage by remember { mutableStateOf<Language?>(null) }
@@ -75,7 +78,15 @@ fun ConversationScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("中德对话", fontWeight = FontWeight.Bold) },
+                title = { 
+                    Text(
+                        "中德对话", 
+                        fontWeight = FontWeight.Bold,
+                        fontSize = (22 * scale).coerceAtLeast(18f).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    ) 
+                },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -89,11 +100,18 @@ fun ConversationScreen(
                         Icon(Icons.Default.FormatSize, contentDescription = "调节字号")
                     }
                     TextButton(onClick = { viewModel.onNewConversationClick() }) {
-                        Text("新对话")
+                        Text(
+                            "新对话",
+                            fontSize = (18 * scale).coerceAtLeast(16f).sp
+                        )
                     }
                     if (uiState.state != ConversationState.IDLE) {
                         TextButton(onClick = { viewModel.onCancelClick() }) {
-                            Text("取消", color = MaterialTheme.colorScheme.error)
+                            Text(
+                                "取消", 
+                                color = MaterialTheme.colorScheme.error,
+                                fontSize = (18 * scale).coerceAtLeast(16f).sp
+                            )
                         }
                     }
                 }
@@ -155,6 +173,7 @@ fun ConversationPane(
     val isBusy = uiState.state != ConversationState.IDLE && uiState.state != ConversationState.ERROR
     
     val listState = rememberLazyListState()
+    val scale = uiState.textSize / 28f
 
     // Auto-scroll to bottom when history changes or new recognized text arrives
     LaunchedEffect(uiState.history.size, uiState.currentRecognizedText) {
@@ -173,7 +192,7 @@ fun ConversationPane(
             // Header: Language Label
             Text(
                 text = if (language == Language.CHINESE) "🇨🇳 中文" else "🇩🇪 Deutsch",
-                style = MaterialTheme.typography.titleMedium,
+                fontSize = (18 * scale).coerceAtLeast(16f).sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(bottom = 8.dp)
@@ -337,13 +356,14 @@ fun ConversationBubble(
                 if (showReplay && !isPending) {
                     IconButton(
                         onClick = onReplay,
-                        modifier = Modifier.size((textSize * 1.5).dp).padding(start = 8.dp)
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.VolumeUp,
                             contentDescription = "重播",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.fillMaxSize()
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                 }

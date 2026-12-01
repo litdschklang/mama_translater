@@ -14,11 +14,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.mama_translater.data.history.SessionListItem
+import kotlinx.coroutines.flow.Flow
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -27,16 +29,28 @@ import java.util.*
 fun HistoryListScreen(
     viewModel: HistoryViewModel,
     onNavigateBack: () -> Unit,
-    onNavigateToDetail: (String) -> Unit
+    onNavigateToDetail: (String) -> Unit,
+    textSize: Flow<Int>
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val currentTextSize by textSize.collectAsState(initial = 28)
+    val scale = currentTextSize / 28f
+
     var showDeleteAllDialog by remember { mutableStateOf(false) }
     var sessionToDelete by remember { mutableStateOf<SessionListItem?>(null) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("历史记录", fontWeight = FontWeight.Bold) },
+                title = { 
+                    Text(
+                        "历史记录", 
+                        fontWeight = FontWeight.Bold,
+                        fontSize = (22 * scale).coerceAtLeast(18f).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    ) 
+                },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -44,8 +58,12 @@ fun HistoryListScreen(
                 },
                 actions = {
                     if (uiState.sessions.isNotEmpty()) {
-                        IconButton(onClick = { showDeleteAllDialog = true }) {
-                            Icon(Icons.Default.Delete, contentDescription = "清空所有")
+                        TextButton(onClick = { showDeleteAllDialog = true }) {
+                            Text(
+                                "清空", 
+                                color = MaterialTheme.colorScheme.error,
+                                fontSize = (18 * scale).coerceAtLeast(16f).sp
+                            )
                         }
                     }
                 }
@@ -66,7 +84,11 @@ fun HistoryListScreen(
                         tint = Color.Gray.copy(alpha = 0.5f)
                     )
                     Spacer(modifier = Modifier.height(16.dp))
-                    Text("暂无记录", color = Color.Gray)
+                    Text(
+                        "暂无记录", 
+                        color = Color.Gray,
+                        fontSize = (20 * scale).coerceAtLeast(16f).sp
+                    )
                 }
             }
         } else {
@@ -78,6 +100,7 @@ fun HistoryListScreen(
                 items(uiState.sessions) { sessionItem ->
                     HistoryItem(
                         sessionItem = sessionItem,
+                        scale = scale,
                         onClick = { onNavigateToDetail(sessionItem.session.id) },
                         onDelete = { sessionToDelete = sessionItem }
                     )
@@ -94,19 +117,36 @@ fun HistoryListScreen(
     if (showDeleteAllDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteAllDialog = false },
-            title = { Text("清空记录") },
-            text = { Text("确认要清空所有的对话历史吗？此操作无法撤销。") },
+            title = { 
+                Text(
+                    "清空记录",
+                    fontSize = (20 * scale).coerceAtLeast(18f).sp
+                ) 
+            },
+            text = { 
+                Text(
+                    "确认要清空所有的对话历史吗？此操作无法撤销。",
+                    fontSize = (18 * scale).coerceAtLeast(16f).sp
+                ) 
+            },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.clearAllHistory()
                     showDeleteAllDialog = false
                 }) {
-                    Text("清空", color = MaterialTheme.colorScheme.error)
+                    Text(
+                        "清空", 
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = (18 * scale).coerceAtLeast(16f).sp
+                    )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteAllDialog = false }) {
-                    Text("取消")
+                    Text(
+                        "取消",
+                        fontSize = (18 * scale).coerceAtLeast(16f).sp
+                    )
                 }
             }
         )
@@ -115,19 +155,36 @@ fun HistoryListScreen(
     sessionToDelete?.let { sessionItem ->
         AlertDialog(
             onDismissRequest = { sessionToDelete = null },
-            title = { Text("删除记录") },
-            text = { Text("确认要删除这条对话记录吗？") },
+            title = { 
+                Text(
+                    "删除记录",
+                    fontSize = (20 * scale).coerceAtLeast(18f).sp
+                ) 
+            },
+            text = { 
+                Text(
+                    "确认要删除这条对话记录吗？",
+                    fontSize = (18 * scale).coerceAtLeast(16f).sp
+                ) 
+            },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.deleteSession(sessionItem.session.id)
                     sessionToDelete = null
                 }) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
+                    Text(
+                        "删除", 
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = (18 * scale).coerceAtLeast(16f).sp
+                    )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { sessionToDelete = null }) {
-                    Text("取消")
+                    Text(
+                        "取消",
+                        fontSize = (18 * scale).coerceAtLeast(16f).sp
+                    )
                 }
             }
         )
@@ -137,6 +194,7 @@ fun HistoryListScreen(
 @Composable
 fun HistoryItem(
     sessionItem: SessionListItem,
+    scale: Float,
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -154,22 +212,22 @@ fun HistoryItem(
             Text(
                 text = dateStr,
                 fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleMedium
+                fontSize = (20 * scale).coerceAtLeast(18f).sp
             )
         },
         supportingContent = {
             Column {
                 Text(
                     text = "最后通话: $timeStr · ${sessionItem.turnCount} 条对话",
-                    style = MaterialTheme.typography.bodyMedium,
+                    fontSize = (16 * scale).coerceAtLeast(14f).sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 sessionItem.lastTurnText?.let {
                     Text(
                         text = it,
-                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = (16 * scale).coerceAtLeast(14f).sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

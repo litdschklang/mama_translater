@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.mama_translater.core.model.Language
 import com.example.mama_translater.feature.conversation.ConversationBubble
@@ -29,11 +30,18 @@ fun HistoryDetailScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val currentTextSize by textSize.collectAsState(initial = 28)
+    val scale = currentTextSize / 28f
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("对话详情", fontWeight = FontWeight.Bold) },
+                title = { 
+                    Text(
+                        "对话详情", 
+                        fontWeight = FontWeight.Bold,
+                        fontSize = (22 * scale).coerceAtLeast(18f).sp
+                    ) 
+                },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -57,6 +65,7 @@ fun HistoryDetailScreen(
                     language = Language.GERMAN,
                     turns = uiState.turns,
                     textSize = currentTextSize,
+                    scale = scale,
                     modifier = Modifier
                         .weight(1f)
                         .graphicsLayer { rotationZ = 180f }
@@ -70,6 +79,7 @@ fun HistoryDetailScreen(
                     language = Language.CHINESE,
                     turns = uiState.turns,
                     textSize = currentTextSize,
+                    scale = scale,
                     modifier = Modifier
                         .weight(1f)
                         .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f))
@@ -84,6 +94,7 @@ fun HistoryPane(
     language: Language,
     turns: List<ConversationTurn>,
     textSize: Int,
+    scale: Float,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -96,7 +107,7 @@ fun HistoryPane(
     ) {
         Text(
             text = if (language == Language.CHINESE) "🇨🇳 中文" else "🇩🇪 Deutsch",
-            style = MaterialTheme.typography.titleMedium,
+            fontSize = (18 * scale).coerceAtLeast(16f).sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(bottom = 8.dp)
